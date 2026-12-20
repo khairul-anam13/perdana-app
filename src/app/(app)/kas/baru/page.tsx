@@ -6,15 +6,17 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Chips } from "@/components/ui/chips";
 import { ListSkeleton } from "@/components/ui/empty-state";
 import { Field, Input, Select } from "@/components/ui/field";
-import { IconCamera, IconX } from "@/components/ui/icons";
+import { IconCalendar, IconCamera, IconPen, IconUsers, IconX } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { Segmented } from "@/components/ui/segmented";
 import { useToast } from "@/components/ui/toast";
 import { usePerm } from "@/lib/auth/use-perm";
+import { CATEGORY_DENDA } from "@/lib/auth/permissions";
 import { formatAngka, formatRupiah, parseRupiah } from "@/lib/format/rupiah";
 import { todayISO } from "@/lib/format/tanggal";
 import { compressImage } from "@/lib/image/compress";
 import { useLookups } from "@/features/use-lookups";
+import { CATEGORY_ICON } from "@/features/kas/category-icon";
 import { saveTransaction } from "@/features/kas/repository";
 import {
   CATEGORY_IURAN,
@@ -44,7 +46,7 @@ function Form() {
   const { members, activities } = useLookups();
 
   const [typeState, setType] = useState<TxType>(parseType(params.get("tipe")));
-  const [amount, setAmount] = useState(0);
+  const [amount, setAmount] = useState(Math.min(Number(params.get("nominal")) || 0, MAX_AMOUNT));
   const [categoryState, setCategory] = useState(params.get("kategori") ?? "");
   const [memberId, setMemberId] = useState(params.get("anggota") ?? "");
   const [activityId, setActivityId] = useState(params.get("kegiatan") ?? "");
@@ -56,13 +58,15 @@ function Form() {
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   // Kembali ke layar asal (mis. rekap iuran), bukan selalu ke daftar kas.
-  const backTo = params.get("dari") === "iuran" ? "/kas/iuran" : "/kas";
+  const backTo = { iuran: "/kas/iuran", denda: "/kas/denda" }[params.get("dari") ?? ""] ?? "/kas";
 
   // Seksi hanya mencatat pemasukan di satu kategori: jenis dan kategori dikunci (server juga menolak lainnya).
   const type: TxType = seksiKategori ? "pemasukan" : typeState;
   const category = seksiKategori ?? categoryState;
   const categories = type === "pemasukan" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-  const isIuran = type === "pemasukan" && category === CATEGORY_IURAN;
+  // Iuran dan denda selalu atas nama anggota (rekap iuran dan denda dihitung dari sini).
+  const isIuran =
+    type === "pemasukan" && (category === CATEGORY_IURAN || category === CATEGORY_DENDA);
   const activeMembers = useMemo(() => members.filter((m) => m.status === "aktif"), [members]);
   const receiptUrl = useMemo(() => (receipt ? URL.createObjectURL(receipt) : null), [receipt]);
   useEffect(() => () => void (receiptUrl && URL.revokeObjectURL(receiptUrl)), [receiptUrl]);
@@ -110,7 +114,7 @@ function Form() {
     if (!parsed.success) for (const i of parsed.error.issues) next[String(i.path[0])] = i.message;
     if (amount <= 0) next.amount = "Isi nominal lebih dari 0";
     if (!category) next.category = "Pilih kategori";
-    if (isIuran && !memberId) next.memberId = "Pilih anggota yang membayar iuran";
+    if (isIuran && !memberId) next.memberId = "Pilih anggota yang membayar";
     setErrors(next);
     if (Object.keys(next).length || !parsed.success) {
       // Bawa pengguna ke isian pertama yang salah; tombol simpan ada jauh di bawah.
@@ -149,8 +153,10 @@ function Form() {
           }}
           options={TYPE_OPTIONS}
           tones={{
-            pemasukan: "bg-pulpen-600 text-white",
-            pengeluaran: "bg-merah-600 text-white",
+            pemasukan:
+              "bg-pulpen-600 text-white ios:bg-lembar ios:text-pulpen-600 ios:shadow-[0_1px_3px_rgb(0_0_0/0.2)]",
+            pengeluaran:
+              "bg-merah-600 text-white ios:bg-lembar ios:text-merah-600 ios:shadow-[0_1px_3px_rgb(0_0_0/0.2)]",
           }}
         />
       )}
@@ -198,10 +204,11 @@ function Form() {
         value={category as (typeof categories)[number] | ""}
         onChange={setCategory}
         error={errors.category}
+        icons={CATEGORY_ICON}
       />
 
       {isIuran && (
-        <Field label="Anggota yang membayar" error={errors.memberId}>
+        <Field label="Anggota yang membayar" icon={<IconUsers />} error={errors.memberId}>
           {(p) => (
             <Select {...p} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
               <option value="">Pilih anggota…</option>
@@ -215,7 +222,7 @@ function Form() {
         </Field>
       )}
 
-      <Field label="Tanggal" error={errors.transactionDate}>
+      <Field label="Tanggal" icon={<IconCalendar />} error={errors.transactionDate}>
         {(p) => (
           <Input
             {...p}
@@ -227,7 +234,7 @@ function Form() {
         )}
       </Field>
 
-      <Field label="Keterangan (boleh kosong)" error={errors.note}>
+      <Field label="Keterangan (boleh kosong)" icon={<IconPen />} error={errors.note}>
         {(p) => (
           <Input
             {...p}
@@ -240,7 +247,7 @@ function Form() {
       </Field>
 
       {activities.length > 0 && (
-        <Field label="Terkait kegiatan (boleh kosong)">
+        <Field label="Terkait kegiatan (boleh kosong)" icon={<IconCalendar />}>
           {(p) => (
             <Select {...p} value={activityId} onChange={(e) => setActivityId(e.target.value)}>
               <option value="">Tidak terkait kegiatan</option>
