@@ -2,6 +2,9 @@ node_modules
 .next
 .env
 .env.local
+.env.supabase
+# data pribadi anggota untuk impor
+/data/
 *.tsbuildinfo
 next-env.d.ts
 src/generated

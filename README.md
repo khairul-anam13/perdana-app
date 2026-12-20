@@ -86,14 +86,16 @@ dan anggota biasa tidak menerima kontak anggota lain.
 
 ## Perintah
 
-| Perintah                         | Fungsi                                              |
-| -------------------------------- | --------------------------------------------------- |
-| `pnpm dev`                       | Server pengembangan (Turbopack)                     |
-| `pnpm build` / `pnpm start`      | Build produksi (webpack, karena Serwist) / jalankan |
-| `pnpm db:migrate`                | Buat migrasi baru dari `schema.prisma` (dev)        |
-| `pnpm db:deploy`                 | Terapkan migrasi (produksi)                         |
-| `pnpm db:seed` / `pnpm db:reset` | Isi data contoh / ulang dari nol (dev saja)         |
-| `node scripts/make-icons.mjs`    | Buat ulang ikon PWA (butuh Chrome terpasang)        |
+| Perintah                         | Fungsi                                                            |
+| -------------------------------- | ----------------------------------------------------------------- |
+| `pnpm dev`                       | Server pengembangan (Turbopack)                                   |
+| `pnpm build` / `pnpm start`      | Build produksi (webpack, karena Serwist) / jalankan               |
+| `pnpm db:migrate`                | Buat migrasi baru dari `schema.prisma` (dev)                      |
+| `pnpm db:deploy`                 | Terapkan migrasi (produksi)                                       |
+| `pnpm db:seed` / `pnpm db:reset` | Isi data contoh / ulang dari nol (dev saja)                       |
+| `pnpm db:import-members`         | Impor anggota dari `data/anggota.csv` (`--tulis` untuk menyimpan) |
+| `pnpm db:member-accounts`        | Buat akun untuk anggota yang belum punya (`--pin=`, `--tulis`)    |
+| `node scripts/make-icons.mjs`    | Buat ulang ikon PWA (butuh Chrome terpasang)                      |
 
 ## Struktur
 
