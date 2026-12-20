@@ -1,11 +1,12 @@
 "use client";
 
+import { useLiveQuery } from "dexie-react-hooks";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input, Select } from "@/components/ui/field";
-import { IconPlus } from "@/components/ui/icons";
+import { IconPlus, IconWhatsapp } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
@@ -17,7 +18,10 @@ import {
   type Role,
 } from "@/lib/auth/permissions";
 import { usePerm } from "@/lib/auth/use-perm";
+import { getMeta } from "@/lib/db/local";
 import { useOnline } from "@/lib/sync/use-sync-info";
+import { whatsappLink } from "@/features/kas/report";
+import { accessText, shareableAccounts } from "@/features/pengguna/share";
 import { useLookups } from "@/features/use-lookups";
 
 type UserRow = {
@@ -57,6 +61,7 @@ export default function PenggunaPage() {
   const [users, setUsers] = useState<UserRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [pinFor, setPinFor] = useState<UserRow | null>(null);
 
   const load = useCallback(async () => {
@@ -119,56 +124,69 @@ export default function PenggunaPage() {
       ) : users === null ? (
         <p className="py-10 text-center text-tinta-pudar">Memuat…</p>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {users.map((u) => {
-            const self = u.id === user.id;
-            return (
-              <li key={u.id} className="lembar p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-bold">{u.memberName ?? u.username}</p>
-                    <p className="truncate text-sm text-tinta-pudar">@{u.username}</p>
+        <>
+          {shareableAccounts(users).length > 0 && (
+            <Button
+              variant="secondary"
+              size="lg"
+              block
+              className="mb-4"
+              onClick={() => setShareOpen(true)}
+            >
+              <IconWhatsapp className="size-5" /> Bagikan akses ke WhatsApp
+            </Button>
+          )}
+          <ul className="flex flex-col gap-3">
+            {users.map((u) => {
+              const self = u.id === user.id;
+              return (
+                <li key={u.id} className="lembar p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-bold">{u.memberName ?? u.username}</p>
+                      <p className="truncate text-sm text-tinta-pudar">@{u.username}</p>
+                    </div>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {self && <Badge tone="pulpen">Anda</Badge>}
+                      {!u.active && <Badge tone="merah">Nonaktif</Badge>}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap justify-end gap-1.5">
-                    {self && <Badge tone="pulpen">Anda</Badge>}
-                    {!u.active && <Badge tone="merah">Nonaktif</Badge>}
+                  <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+                    <Select
+                      aria-label={`Peran ${u.username}`}
+                      value={u.role}
+                      disabled={self}
+                      onChange={(e) => patch(u, { role: e.target.value }, "Peran diubah")}
+                    >
+                      {ROLES.filter((r) => r === u.role || assignable.includes(r)).map((r) => (
+                        <option key={r} value={r}>
+                          {ROLE_LABEL[r]}
+                        </option>
+                      ))}
+                    </Select>
+                    <Button variant="secondary" onClick={() => setPinFor(u)}>
+                      Atur ulang PIN
+                    </Button>
+                    <Button
+                      variant={u.active ? "ghost" : "secondary"}
+                      disabled={self}
+                      className={u.active ? "text-merah-700" : ""}
+                      onClick={() =>
+                        patch(
+                          u,
+                          { active: !u.active },
+                          u.active ? "Akun dinonaktifkan" : "Akun diaktifkan",
+                        )
+                      }
+                    >
+                      {u.active ? "Nonaktifkan" : "Aktifkan"}
+                    </Button>
                   </div>
-                </div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-                  <Select
-                    aria-label={`Peran ${u.username}`}
-                    value={u.role}
-                    disabled={self}
-                    onChange={(e) => patch(u, { role: e.target.value }, "Peran diubah")}
-                  >
-                    {ROLES.filter((r) => r === u.role || assignable.includes(r)).map((r) => (
-                      <option key={r} value={r}>
-                        {ROLE_LABEL[r]}
-                      </option>
-                    ))}
-                  </Select>
-                  <Button variant="secondary" onClick={() => setPinFor(u)}>
-                    Atur ulang PIN
-                  </Button>
-                  <Button
-                    variant={u.active ? "ghost" : "secondary"}
-                    disabled={self}
-                    className={u.active ? "text-merah-700" : ""}
-                    onClick={() =>
-                      patch(
-                        u,
-                        { active: !u.active },
-                        u.active ? "Akun dinonaktifkan" : "Akun diaktifkan",
-                      )
-                    }
-                  >
-                    {u.active ? "Nonaktifkan" : "Aktifkan"}
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
 
       <AddUserSheet
@@ -178,8 +196,71 @@ export default function PenggunaPage() {
         roles={assignable}
         onDone={() => void load()}
       />
+      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} users={users ?? []} />
       <PinSheet user={pinFor} onClose={() => setPinFor(null)} />
     </>
+  );
+}
+
+function ShareSheet({
+  open,
+  onClose,
+  users,
+}: {
+  open: boolean;
+  onClose: () => void;
+  users: UserRow[];
+}) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Bagikan akses">
+      {open && <ShareAccess users={users} />}
+    </Sheet>
+  );
+}
+
+function ShareAccess({ users }: { users: UserRow[] }) {
+  const toast = useToast();
+  const org = useLiveQuery(() => getMeta<{ name: string }>("organization"), []);
+  const text = accessText({
+    orgName: org?.name ?? "Karang Taruna",
+    loginUrl: `${window.location.origin}/login`,
+    users,
+  });
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.show("Teks akses disalin");
+    } catch {
+      toast.show("Tidak bisa menyalin. Pakai tombol WhatsApp.", "error");
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="rounded-md bg-merah-50 p-3 text-sm font-medium text-merah-700">
+        Semua orang di grup bisa melihat username dan PIN awal ini. Kirim hanya ke grup anggota.
+      </p>
+      <p
+        role="region"
+        aria-label="Isi pesan"
+        tabIndex={0}
+        className="max-h-[40dvh] overflow-y-auto rounded-md border border-garis bg-kertas p-3 text-sm break-words whitespace-pre-wrap"
+      >
+        {text}
+      </p>
+      <a
+        href={whatsappLink(text)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={buttonClass({ size: "lg", block: true })}
+      >
+        <IconWhatsapp className="size-5" /> Pilih grup di WhatsApp
+      </a>
+      <Button variant="secondary" size="lg" block onClick={copy}>
+        Salin teks
+      </Button>
+    </div>
   );
 }
 
